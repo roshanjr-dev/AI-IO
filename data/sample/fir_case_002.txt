@@ -1,0 +1,35 @@
+FIRST INFORMATION REPORT — CASE NO. FIR/2024/ND/00163
+Police Station: Economic Offences Wing, New Delhi
+Date of Filing: 22-Mar-2024
+Complainant: Intelligence Bureau (Filed by Deputy Director K.R. Menon)
+
+SUBJECT: Hawala Money Laundering Network — Operation Clean Sweep
+
+Based on intelligence inputs and surveillance conducted between January 2024 and March 2024, the following facts have been established:
+
+1. A structured hawala network has been operating from the Chandni Chowk area of Old Delhi, facilitating illegal cross-border money transfers.
+
+2. The primary operator has been identified as one Vikramaditya Sharma (also known to use the alias "V. Sharma"), Age approximately 34-36, operating from a rented office at 78 Nai Sarak, Chandni Chowk. His primary phone number is 9876543210 and secondary number is 9123456789. He uses a Samsung device with IMEI 352094081234567.
+
+3. The network receives funds through a chain of bank accounts:
+   - Account ACC_101 (Punjab National Bank, Karol Bagh) — primary collection
+   - Account ACC_102 (State Bank of India, Chandni Chowk) — transfer hub operated by Farhan Qureshi
+   - Account ACC_103 (ICICI Bank, Saket) — operated by one Meena Kumari
+   - Funds are eventually routed back to ACC_101 in smaller denominations, completing a circular laundering pattern
+
+4. An intermediary identified as Anand Verma, R/o 56 Rohini Sector 15, phone number 9998887776, acts as the courier between the Chandni Chowk operation and the South Delhi distribution network. Anand Verma uses vehicle HR26DK9876 for his operations and has been observed meeting both Vikramaditya Sharma and contacts in the southern network.
+
+5. Farhan Qureshi, R/o 34 Jama Masjid Road, Old Delhi, phone 9234567890, manages the day-to-day financial transactions. He uses vehicle DL05CE5678.
+
+6. Surveillance footage from 18-Mar-2024 shows Vikramaditya Sharma meeting with Priya Deshmukh at Saket Mall. Priya Deshmukh's vehicle DL01AB1234 was observed at the meeting location.
+
+7. Total estimated laundered amount: Rs. 4.5 Crore over 6 months.
+
+8. The network uses encrypted messaging and burner phones. IMEI 867530012345678 has been associated with phone numbers 9988776655 and 9877665544, suggesting deliberate SIM swapping.
+
+NOTE: The name "Vikramaditya Sharma" appearing in this report and "Vikram Sharma" from FIR/2024/ND/00147 share the same phone number (9876543210) and IMEI (352094081234567), strongly suggesting they are the same individual operating under different name variants.
+
+Recommended Action: Coordinated raids on identified premises and freezing of listed bank accounts.
+
+Filed by: Deputy Director K.R. Menon, IB
+Received by: ACP Investigations, EOW

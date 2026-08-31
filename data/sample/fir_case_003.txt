@@ -1,0 +1,39 @@
+FIRST INFORMATION REPORT — CASE NO. FIR/2024/ND/00189
+Police Station: Crime Branch, South Delhi
+Date of Filing: 05-Apr-2024
+Complainant: Manager, Axis Bank, Saket Branch
+
+SUBJECT: Armed Robbery at Bank Branch and Connected Extortion Network
+
+On 03-Apr-2024 at approximately 14:30 hours, four armed individuals entered the Axis Bank branch at Saket District Centre, New Delhi, and held the staff at gunpoint.
+
+The robbers escaped with Rs. 1.2 Crore in cash. The getaway vehicle was identified as a black SUV bearing registration number DL03GH7890, heading towards Mehrauli.
+
+Investigation has identified the following suspects:
+
+1. Rajesh Kumar, Age 28, R/o Sangam Vihar, South Delhi. Known criminal with prior cases of robbery and extortion. Phone number: 9765432109. He is believed to be the gang leader.
+
+2. Sunil Yadav, Age 25, R/o Tughlaqabad Village. Phone number: 9654321098. Identified from CCTV footage as one of the armed individuals inside the bank.
+
+3. Harpreet Singh, Age 30, last known address Mehrauli Village. Phone number: 9543210987. Believed to be the getaway driver. Vehicle DL03GH7890 is registered to his cousin.
+
+4. An unidentified fourth person was present but wore a full face mask. Analysis of CDR records shows that during the robbery, phone number 9988776655 was active in the cell tower zone covering the bank branch. This number has no registered owner in our database.
+
+Key connections discovered during investigation:
+
+- Rajesh Kumar was observed meeting with one Anand Verma (R/o Rohini Sector 15, phone 9998887776) at a dhaba in Chattarpur on 28-Mar-2024. Anand Verma is separately being investigated by EOW in connection with hawala operations (ref: FIR/2024/ND/00163).
+
+- Phone records indicate that Rajesh Kumar received 3 calls from Anand Verma between 25-Mar-2024 and 02-Apr-2024, suggesting possible coordination or financial backing from the hawala network for the robbery.
+
+- Post-robbery, Rs. 45,00,000 was deposited into account ACC_104 (Axis Bank, Tughlaqabad) held by Sunil Yadav, and subsequently Rs. 40,00,000 was transferred to ACC_103 (ICICI Bank, Saket) — the same account linked to the hawala network in Case FIR/2024/ND/00163.
+
+- Harpreet Singh was also seen at Saket Mall on 01-Apr-2024. His phone connected to the same cell tower as Priya Deshmukh's phone at that time, suggesting a possible meeting, though this needs further verification.
+
+Vehicle DL03GH7890 has also been spotted near Anand Verma's residence in Rohini on two occasions.
+
+IMEI analysis: Rajesh Kumar's phone IMEI 490154203237518 has been consistent. However, the unregistered number 9988776655 was found associated with IMEI 867530012345678, which was also flagged in Case FIR/2024/ND/00163 as a burner device.
+
+Action Requested: Immediate arrest of Rajesh Kumar, Sunil Yadav, and Harpreet Singh. Further investigation into Anand Verma's role as a potential financial bridge between the hawala syndicate and the robbery gang.
+
+Filed by: Branch Manager, Axis Bank, Saket
+Investigation: Inspector Kavita Sharma, Crime Branch

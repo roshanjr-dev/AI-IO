@@ -1,0 +1,6 @@
+"""
+AI-IO Extensions — Shared Flask Extensions (SQLAlchemy)
+"""
+from flask_sqlalchemy import SQLAlchemy
+
+db = SQLAlchemy()
