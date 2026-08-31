@@ -7,6 +7,13 @@ const api = axios.create({
   timeout: 30000,
 });
 
+// --- Agencies & Cases ---
+export const fetchAgencies = () => api.get('/agencies');
+export const fetchCaseLeaderboard = (agencyId, showAll = false) => api.get('/cases/leaderboard', {
+  params: { agency_id: agencyId, show_all: showAll },
+});
+export const fetchCaseGraph = (caseId) => api.get(`/graph/case/${caseId}`);
+
 // --- Graph ---
 export const fetchGraph = () => api.get('/graph/');
 export const fetchNodeDetails = (nodeId) => api.get(`/graph/node/${nodeId}`);
@@ -38,8 +45,9 @@ export const fetchUniqueEntities = (type) => {
 // --- Alias ---
 export const fetchPendingAliases = () => api.get('/alias/pending');
 export const fetchAllAliases = () => api.get('/alias/all');
-export const confirmAlias = (id) => api.post(`/alias/${id}/confirm`);
-export const rejectAlias = (id) => api.post(`/alias/${id}/reject`);
+export const confirmAlias = (id, performedBy = 'Officer') => api.post(`/alias/${id}/confirm`, { performed_by: performedBy });
+export const rejectAlias = (id, performedBy = 'Officer') => api.post(`/alias/${id}/reject`, { performed_by: performedBy });
+export const reverseAlias = (id, performedBy = 'Officer') => api.post(`/alias/${id}/reverse`, { performed_by: performedBy });
 export const evaluateAliases = () => api.post('/alias/evaluate');
 
 // --- Evidence ---
@@ -48,10 +56,11 @@ export const fetchEdgeEvidence = (relId) => api.get(`/evidence/edge/${relId}`);
 export const fetchBulkEdgeEvidence = (relIds) => api.post('/evidence/edges', { relationship_ids: relIds });
 
 // --- Analytics ---
-export const fetchBridges = () => api.get('/analytics/bridges');
-export const fetchCrossCase = () => api.get('/analytics/cross-case');
-export const fetchGaps = () => api.get('/analytics/gaps');
-export const fetchFinancialAnomalies = () => api.get('/analytics/financial');
-export const fetchSummary = () => api.get('/analytics/summary');
+export const fetchBridges = (agencyId, showAll = false) => api.get('/analytics/bridges', { params: { agency_id: agencyId, show_all: showAll } });
+export const fetchCrossCase = (agencyId, showAll = false) => api.get('/analytics/cross-case', { params: { agency_id: agencyId, show_all: showAll } });
+export const fetchGaps = (agencyId, showAll = false) => api.get('/analytics/gaps', { params: { agency_id: agencyId, show_all: showAll } });
+export const fetchFinancialAnomalies = (agencyId, showAll = false) => api.get('/analytics/financial', { params: { agency_id: agencyId, show_all: showAll } });
+export const fetchSummary = (agencyId, showAll = false) => api.get('/analytics/summary', { params: { agency_id: agencyId, show_all: showAll } });
 
 export default api;
+

@@ -1,7 +1,7 @@
 """
 AI-IO — Database Seed Script
-Creates schema, ingests all sample data files, extracts entities,
-builds relationships, and evaluates alias matches.
+Creates schema, ingests sample agencies, cases, and data files,
+extracts entities, builds relationships, and evaluates alias matches.
 Run: python seed_db.py
 """
 import os
@@ -13,7 +13,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(__file__))
 
 from app import create_app, db
-from models import SourceRecord, Entity, Relationship, AliasMatch
+from models import Agency, Case, SourceRecord, Entity, Relationship, AliasMatch
 from nlp_engine import extract_entities_from_text, extract_entities_from_cdr_row, extract_entities_from_transaction_row
 from rapidfuzz import fuzz
 
@@ -27,28 +27,47 @@ def seed():
         db.drop_all()
         print("📋 Creating tables...")
         db.create_all()
+
+        print("\n🏢 Seeding agencies...")
+        a1 = Agency(name="Mumbai Police - Andheri Station", jurisdiction="Mumbai West")
+        a2 = Agency(name="Delhi Police - Connaught Place Station", jurisdiction="New Delhi Central")
+        a3 = Agency(name="Bengaluru Police - Koramangala Station", jurisdiction="Bengaluru Urban")
+        db.session.add_all([a1, a2, a3])
+        db.session.flush()
+
+        print("\n📁 Seeding FIR cases...")
+        c1 = Case(fir_number="FIR-2024-001", agency_id=a1.id, station=a1.name, district="Mumbai", state="Maharashtra", status="OPEN", opened_date=datetime.strptime("2024-01-15", "%Y-%m-%d").date())
+        c2 = Case(fir_number="FIR-2024-002", agency_id=a2.id, station=a2.name, district="New Delhi", state="Delhi", status="OPEN", opened_date=datetime.strptime("2024-02-10", "%Y-%m-%d").date())
+        c3 = Case(fir_number="FIR-2024-003", agency_id=a3.id, station=a3.name, district="Bengaluru", state="Karnataka", status="OPEN", opened_date=datetime.strptime("2024-03-05", "%Y-%m-%d").date())
+        db.session.add_all([c1, c2, c3])
+        db.session.flush()
         
+        fir_mapping = {
+            'fir_case_001.txt': (a1, c1, 'Insp. R. Sharma', 'OFF-REC-2024-001'),
+            'fir_case_002.txt': (a2, c2, 'Sub-Insp. V. Kumar', 'OFF-REC-2024-002'),
+            'fir_case_003.txt': (a3, c3, 'Det. A. Patil', 'OFF-REC-2024-003'),
+        }
+
         print("\n📄 Processing FIR text files...")
-        fir_files = ['fir_case_001.txt', 'fir_case_002.txt', 'fir_case_003.txt']
-        for fname in fir_files:
+        for fname, (agency, case, officer, rec_num) in fir_mapping.items():
             fpath = os.path.join(DATA_DIR, fname)
             if os.path.exists(fpath):
-                _process_fir(fpath, fname)
-                print(f"   ✅ {fname}")
+                _process_fir(fpath, fname, agency, case, officer, rec_num)
+                print(f"   ✅ {fname} -> {case.fir_number} ({agency.name})")
             else:
                 print(f"   ❌ {fname} not found")
         
         print("\n📞 Processing CDR records...")
         cdr_path = os.path.join(DATA_DIR, 'cdr_records.csv')
         if os.path.exists(cdr_path):
-            _process_csv(cdr_path, 'cdr_records.csv', 'CDR')
-            print("   ✅ cdr_records.csv")
+            _process_csv(cdr_path, 'cdr_records.csv', 'CDR', a1, c1, 'Insp. R. Sharma', 'OFF-REC-CDR-001')
+            print(f"   ✅ cdr_records.csv -> {c1.fir_number}")
         
         print("\n💰 Processing bank transactions...")
         txn_path = os.path.join(DATA_DIR, 'bank_transactions.csv')
         if os.path.exists(txn_path):
-            _process_csv(txn_path, 'bank_transactions.csv', 'TRANSACTION')
-            print("   ✅ bank_transactions.csv")
+            _process_csv(txn_path, 'bank_transactions.csv', 'TRANSACTION', a2, c2, 'Sub-Insp. V. Kumar', 'OFF-REC-TXN-001')
+            print(f"   ✅ bank_transactions.csv -> {c2.fir_number}")
         
         db.session.commit()
         
@@ -64,12 +83,16 @@ def seed():
         db.session.commit()
         
         # --- Print summary ---
+        ag_count = Agency.query.count()
+        cs_count = Case.query.count()
         sr_count = SourceRecord.query.count()
         e_count = Entity.query.count()
         r_count = Relationship.query.count()
         a_count = AliasMatch.query.count()
         print(f"\n{'='*50}")
         print(f"✅ SEED COMPLETE")
+        print(f"   Agencies       : {ag_count}")
+        print(f"   Cases          : {cs_count}")
         print(f"   Source Records : {sr_count}")
         print(f"   Entities       : {e_count}")
         print(f"   Relationships  : {r_count}")
@@ -77,7 +100,7 @@ def seed():
         print(f"{'='*50}")
 
 
-def _process_fir(filepath, filename):
+def _process_fir(filepath, filename, agency, case, officer, official_rec_num):
     """Process a FIR text file."""
     with open(filepath, 'r', encoding='utf-8') as f:
         content = f.read()
@@ -85,6 +108,10 @@ def _process_fir(filepath, filename):
     sr = SourceRecord(
         source_type='FIR', source_file=filename,
         record_index=1, raw_content=content,
+        uploading_agency_id=agency.id,
+        uploading_officer=officer,
+        official_record_number=official_rec_num,
+        case_id=case.id, status='PROCESSED',
     )
     db.session.add(sr)
     db.session.flush()
@@ -94,11 +121,12 @@ def _process_fir(filepath, filename):
         entity = Entity(
             entity_type=ent['entity_type'], value=ent['value'],
             confidence=ent.get('confidence'), source_record_id=sr.id,
+            case_id=case.id,
         )
         db.session.add(entity)
 
 
-def _process_csv(filepath, filename, source_type):
+def _process_csv(filepath, filename, source_type, agency, case, officer, official_rec_prefix):
     """Process a CSV file (CDR or transaction)."""
     with open(filepath, 'r', encoding='utf-8') as f:
         reader = csv.DictReader(f)
@@ -117,6 +145,10 @@ def _process_csv(filepath, filename, source_type):
             source_type=source_type, source_file=filename,
             record_index=idx + 1, raw_content=raw_content,
             record_date=record_date,
+            uploading_agency_id=agency.id,
+            uploading_officer=officer,
+            official_record_number=f"{official_rec_prefix}-{idx+1:03d}",
+            case_id=case.id, status='PROCESSED',
         )
         db.session.add(sr)
         db.session.flush()
@@ -126,7 +158,8 @@ def _process_csv(filepath, filename, source_type):
             entity_objs = {}
             for ent in ents:
                 e = Entity(entity_type=ent['entity_type'], value=ent['value'],
-                           confidence=ent.get('confidence'), source_record_id=sr.id)
+                           confidence=ent.get('confidence'), source_record_id=sr.id,
+                           case_id=case.id)
                 db.session.add(e)
                 db.session.flush()
                 entity_objs[ent['value']] = e
@@ -145,7 +178,8 @@ def _process_csv(filepath, filename, source_type):
             entity_objs = {}
             for ent in ents:
                 e = Entity(entity_type=ent['entity_type'], value=ent['value'],
-                           confidence=ent.get('confidence'), source_record_id=sr.id)
+                           confidence=ent.get('confidence'), source_record_id=sr.id,
+                           case_id=case.id)
                 db.session.add(e)
                 db.session.flush()
                 entity_objs[ent['value']] = e
@@ -248,3 +282,4 @@ def _evaluate_aliases():
 
 if __name__ == '__main__':
     seed()
+

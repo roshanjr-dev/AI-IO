@@ -73,25 +73,26 @@ def create_app():
     from routes.alias import alias_bp
     from routes.evidence import evidence_bp
     from routes.analytics import analytics_bp
-    
+    from routes.cases import cases_bp
+
     app.register_blueprint(ingestion_bp, url_prefix='/api/ingest')
     app.register_blueprint(entities_bp, url_prefix='/api/entities')
     app.register_blueprint(graph_bp, url_prefix='/api/graph')
     app.register_blueprint(alias_bp, url_prefix='/api/alias')
     app.register_blueprint(evidence_bp, url_prefix='/api/evidence')
     app.register_blueprint(analytics_bp, url_prefix='/api/analytics')
-    
+    app.register_blueprint(cases_bp, url_prefix='/api')
+
     # --- Health Check ---
     @app.route('/api/health')
     def health():
         return {'status': 'ok', 'db_mode': db_mode}
-    
+
     # --- Create Tables ---
     with app.app_context():
-        from models import SourceRecord, Entity, Relationship, AliasMatch  # noqa
+        from models import Agency, Case, SourceRecord, Entity, Relationship, AliasMatch, AliasReviewLog  # noqa
         db.create_all()
 
-    
     return app
 
 

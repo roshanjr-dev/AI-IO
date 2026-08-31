@@ -4,7 +4,6 @@ Extracts PERSON, LOCATION, ORGANIZATION (via spaCy NER) and
 PHONE, VEHICLE, IMEI (via Indian-format regex) from raw text.
 """
 import re
-import spacy
 
 # --- Lazy-load spaCy model ---
 _nlp = None
@@ -13,13 +12,17 @@ def get_nlp():
     global _nlp
     if _nlp is None:
         try:
-            _nlp = spacy.load("en_core_web_sm")
-        except OSError:
-            # Model not installed — download it
-            import subprocess, sys
-            subprocess.check_call([sys.executable, "-m", "spacy", "download", "en_core_web_sm"])
-            _nlp = spacy.load("en_core_web_sm")
-    return _nlp
+            import spacy
+            try:
+                _nlp = spacy.load("en_core_web_sm")
+            except OSError:
+                import subprocess, sys
+                subprocess.check_call([sys.executable, "-m", "spacy", "download", "en_core_web_sm"])
+                _nlp = spacy.load("en_core_web_sm")
+        except Exception as e:
+            print(f"[Warning] spaCy NLP engine load failed ({e}). Falling back to regex entity extraction.")
+            _nlp = False
+    return _nlp if _nlp is not False else None
 
 
 # --- Regex Patterns ---
@@ -30,7 +33,6 @@ PHONE_PATTERN = re.compile(
 )
 
 # Indian vehicle registration: 2 letters + 2 digits + 1-2 letters + 4 digits
-# Examples: DL01AB1234, HR26DK9876, MH12DE1234
 VEHICLE_PATTERN = re.compile(
     r'\b([A-Z]{2}\d{2}[A-Z]{1,2}\d{4})\b'
 )
@@ -47,7 +49,12 @@ ACCOUNT_PATTERN = re.compile(
 
 # Case / FIR numbers
 CASE_PATTERN = re.compile(
-    r'(FIR/\d{4}/[A-Z]{2,}/\d+)'
+    r'(FIR/\d{4}/[A-Z]{2,}/\d+|\bFIR-\d{4}-\d+\b)'
+)
+
+# Fallback Person Name regex: Capitalized Full Names (e.g. Rohan Verma, Karan Malhotra)
+NAME_PATTERN = re.compile(
+    r'\b([A-Z][a-z]{2,}\s+[A-Z][a-z]{2,})\b'
 )
 
 
@@ -59,31 +66,47 @@ def extract_entities_from_text(text):
     results = []
     seen = set()  # de-duplicate within a single text block
     
-    # --- spaCy NER ---
+    # --- spaCy NER (if available) ---
     nlp = get_nlp()
-    doc = nlp(text)
-    
-    for ent in doc.ents:
-        value = ent.text.strip()
-        if len(value) < 2:
+    if nlp is not None:
+        try:
+            doc = nlp(text)
+            for ent in doc.ents:
+                value = ent.text.strip()
+                if len(value) < 2:
+                    continue
+                
+                if ent.label_ == 'PERSON':
+                    entity_type = 'PERSON'
+                elif ent.label_ in ('GPE', 'LOC', 'FAC', 'ORG'):
+                    entity_type = 'LOCATION'
+                else:
+                    continue
+                
+                key = (entity_type, value.upper())
+                if key not in seen:
+                    seen.add(key)
+                    results.append({
+                        'entity_type': entity_type,
+                        'value': value,
+                        'confidence': round(0.7 + (0.3 * (len(value) > 3)), 2)
+                    })
+        except Exception as e:
+            print(f"[Warning] spaCy execution error ({e}); using regex fallback.")
+
+    # --- Regex Fallback for Person Names ---
+    for match in NAME_PATTERN.finditer(text):
+        name = match.group(1).strip()
+        # Avoid matching keywords like 'Bank Account' or 'Call Record'
+        if any(w in name.lower() for w in ['bank', 'account', 'case', 'incident', 'report', 'police', 'station']):
             continue
-        
-        if ent.label_ == 'PERSON':
-            entity_type = 'PERSON'
-        elif ent.label_ in ('GPE', 'LOC', 'FAC'):
-            entity_type = 'LOCATION'
-        elif ent.label_ == 'ORG':
-            entity_type = 'LOCATION'  # Treat ORG as LOCATION for graph simplicity
-        else:
-            continue
-        
-        key = (entity_type, value.upper())
+        key = ('PERSON', name.upper())
         if key not in seen:
             seen.add(key)
             results.append({
-                'entity_type': entity_type,
-                'value': value,
-                'confidence': round(0.7 + (0.3 * (len(value) > 3)), 2)  # Simple heuristic
+                'entity_type': 'PERSON',
+                'value': name,
+                'confidence': 0.85
             })
     
     # --- Regex: Phone Numbers ---
@@ -117,7 +140,7 @@ def extract_entities_from_text(text):
         if key not in seen:
             seen.add(key)
             results.append({
-                'entity_type': 'PHONE',  # IMEI links to a phone device
+                'entity_type': 'PHONE',
                 'value': f'IMEI:{imei}',
                 'confidence': 0.90
             })
@@ -147,6 +170,7 @@ def extract_entities_from_text(text):
             })
     
     return results
+
 
 
 def extract_entities_from_cdr_row(row_dict):

@@ -1,61 +1,72 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import ForceGraph2D from 'react-force-graph-2d';
-import { fetchGraph } from '../api';
+import { fetchGraph, fetchCaseGraph } from '../api';
 import { 
   Loader2, ZoomIn, ZoomOut, Maximize2, Search, Filter, 
-  Play, Pause, Download, Layers, ShieldAlert, Sparkles, RefreshCw
+  Play, Pause, Download, Layers, ShieldAlert, Sparkles, RefreshCw, Building2
 } from 'lucide-react';
 
 // Color Palette for Professional Investigation Case Network
 const TYPE_CONFIG = {
-  PERSON: { color: '#ef4444', label: 'Person', shape: 'hexagon', size: 9 },
-  PHONE: { color: '#06b6d4', label: 'Phone', shape: 'capsule', size: 7 },
-  VEHICLE: { color: '#f59e0b', label: 'Vehicle', shape: 'shield', size: 8 },
-  LOCATION: { color: '#10b981', label: 'Location', shape: 'diamond', size: 7 },
-  CASE: { color: '#a855f7', label: 'Case File', shape: 'folder', size: 11 },
-  ACCOUNT: { color: '#3b82f6', label: 'Bank Account', shape: 'card', size: 8 },
-  UNKNOWN: { color: '#64748b', label: 'Unknown', shape: 'circle', size: 6 },
+  PERSON: { color: '#ef4444', label: 'Person', shape: 'circle', size: 8 },
+  PHONE: { color: '#06b6d4', label: 'Phone', shape: 'circle', size: 6 },
+  VEHICLE: { color: '#f59e0b', label: 'Vehicle', shape: 'circle', size: 7 },
+  LOCATION: { color: '#10b981', label: 'Location', shape: 'circle', size: 6 },
+  CASE: { color: '#a855f7', label: 'Case File', shape: 'circle', size: 10 },
+  ACCOUNT: { color: '#3b82f6', label: 'Bank Account', shape: 'circle', size: 7 },
+  UNKNOWN: { color: '#64748b', label: 'Unknown', shape: 'circle', size: 5 },
 };
 
-export default function GraphView({ onNodeClick, onEdgeClick }) {
+export default function GraphView({ selectedCase, onNodeClick, onEdgeClick }) {
   const [rawGraphData, setRawGraphData] = useState({ nodes: [], links: [] });
+  const [caseInfo, setCaseInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [hoveredNode, setHoveredNode] = useState(null);
+  const [selectedNodeId, setSelectedNodeId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTypeFilter, setSelectedTypeFilter] = useState('ALL');
   const [onlyBridges, setOnlyBridges] = useState(false);
-  const [minPriority, setMinPriority] = useState(0);
-  const [layoutMode, setLayoutMode] = useState('force'); // 'force' | 'radial' | 'case_cluster'
   const [isPhysicsRunning, setIsPhysicsRunning] = useState(true);
   
   const fgRef = useRef();
 
   useEffect(() => {
     loadGraph();
-  }, []);
+  }, [selectedCase]);
 
   const loadGraph = async () => {
     setLoading(true);
     try {
-      const res = await fetchGraph();
+      let res;
+      if (selectedCase) {
+        res = await fetchCaseGraph(selectedCase.id);
+        setCaseInfo(res.data.case);
+      } else {
+        res = await fetchGraph();
+        setCaseInfo(null);
+      }
       const data = res.data;
       
       const nodes = data.nodes.map(n => {
         const config = TYPE_CONFIG[n.entity_type] || TYPE_CONFIG.UNKNOWN;
+        const isPerson = n.entity_type === 'PERSON';
         return {
           ...n,
           color: n.is_bridge ? '#ff6b35' : config.color,
-          baseSize: config.size + Math.min(n.degree * 0.6, 10),
-          shape: config.shape,
+          baseSize: config.size + Math.min((n.degree || 0) * 0.5, 8),
+          // STRICT AUDIT FIX: Only PERSON entities can ever have priority_score or priority_breakdown
+          priority_score: isPerson && n.priority_score !== undefined ? n.priority_score : undefined,
+          priority_breakdown: isPerson && n.priority_breakdown ? n.priority_breakdown : undefined,
         };
       });
 
       const links = data.edges.map(e => ({
         ...e,
-        color: e.relationship_type === 'MONEY_TRANSFER' ? 'rgba(245, 158, 11, 0.6)'
-             : e.relationship_type === 'CALL_MADE' ? 'rgba(6, 182, 212, 0.5)'
-             : e.relationship_type === 'CASE_MEMBER' ? 'rgba(168, 85, 247, 0.6)'
-             : 'rgba(100, 116, 139, 0.35)',
+        color: e.is_cross_agency ? '#f59e0b'
+             : e.relationship_type === 'MONEY_TRANSFER' ? '#f59e0b'
+             : e.relationship_type === 'CALL_MADE' ? '#06b6d4'
+             : e.relationship_type === 'CASE_MEMBER' ? '#a855f7'
+             : '#64748b',
       }));
 
       setRawGraphData({ nodes, links });
@@ -65,169 +76,114 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
     setLoading(false);
   };
 
-  // Connected nodes map for hover highlighting
+  // Configure D3 Force parameters: Increased charge repulsion and link distance
+  useEffect(() => {
+    if (fgRef.current && rawGraphData.nodes.length > 0) {
+      const fg = fgRef.current;
+      fg.d3Force('charge')?.strength(-350);
+      fg.d3Force('link')?.distance(80);
+      fg.d3ReheatSimulation();
+    }
+  }, [rawGraphData]);
+
+  // Connected nodes map for hover/selection highlighting
+  const activeFocusNode = hoveredNode || selectedNodeId;
+
   const connectedNodeIds = useMemo(() => {
-    if (!hoveredNode) return null;
-    const set = new Set([hoveredNode]);
+    if (!activeFocusNode) return null;
+    const set = new Set([activeFocusNode]);
     rawGraphData.links.forEach(link => {
       const sourceId = typeof link.source === 'object' ? link.source.id : link.source;
       const targetId = typeof link.target === 'object' ? link.target.id : link.target;
-      if (sourceId === hoveredNode) set.add(targetId);
-      if (targetId === hoveredNode) set.add(sourceId);
+      if (sourceId === activeFocusNode) set.add(targetId);
+      if (targetId === activeFocusNode) set.add(sourceId);
     });
     return set;
-  }, [hoveredNode, rawGraphData.links]);
+  }, [activeFocusNode, rawGraphData.links]);
 
-  const connectedLinkIds = useMemo(() => {
-    if (!hoveredNode) return null;
+  // Set of node IDs matching search
+  const searchMatchNodeIds = useMemo(() => {
+    if (!searchQuery.trim()) return null;
+    const q = searchQuery.toLowerCase();
     const set = new Set();
-    rawGraphData.links.forEach((link, idx) => {
-      const sourceId = typeof link.source === 'object' ? link.source.id : link.source;
-      const targetId = typeof link.target === 'object' ? link.target.id : link.target;
-      if (sourceId === hoveredNode || targetId === hoveredNode) {
-        set.add(idx);
-      }
-    });
-    return set;
-  }, [hoveredNode, rawGraphData.links]);
-
-  // Filtered nodes and edges
-  const filteredData = useMemo(() => {
-    let nodes = rawGraphData.nodes;
-
-    if (selectedTypeFilter !== 'ALL') {
-      nodes = nodes.filter(n => n.entity_type === selectedTypeFilter);
-    }
-
-    if (onlyBridges) {
-      nodes = nodes.filter(n => n.is_bridge);
-    }
-
-    if (minPriority > 0) {
-      nodes = nodes.filter(n => (n.priority_score || 0) >= minPriority);
-    }
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      nodes = nodes.filter(n => 
+    rawGraphData.nodes.forEach(n => {
+      if (
         (n.value && n.value.toLowerCase().includes(q)) ||
         (n.entity_type && n.entity_type.toLowerCase().includes(q)) ||
         (n.merged_aliases && n.merged_aliases.some(a => a.toLowerCase().includes(q)))
-      );
-    }
-
-    const nodeSet = new Set(nodes.map(n => n.id));
-    const links = rawGraphData.links.filter(l => {
-      const s = typeof l.source === 'object' ? l.source.id : l.source;
-      const t = typeof l.target === 'object' ? l.target.id : l.target;
-      return nodeSet.has(s) && nodeSet.has(t);
+      ) {
+        set.add(n.id);
+      }
     });
+    return set;
+  }, [searchQuery, rawGraphData.nodes]);
 
-    return { nodes, links };
-  }, [rawGraphData, selectedTypeFilter, onlyBridges, minPriority, searchQuery]);
+  // Filtered matching node IDs for type filtering / bridge filtering
+  const typeMatchNodeIds = useMemo(() => {
+    if (selectedTypeFilter === 'ALL' && !onlyBridges) return null;
+    const set = new Set();
+    rawGraphData.nodes.forEach(n => {
+      let match = true;
+      if (selectedTypeFilter !== 'ALL' && n.entity_type !== selectedTypeFilter) match = false;
+      if (onlyBridges && !n.is_bridge) match = false;
+      if (match) set.add(n.id);
+    });
+    return set;
+  }, [selectedTypeFilter, onlyBridges, rawGraphData.nodes]);
 
-  // Apply Layout Modes
-  useEffect(() => {
-    if (!fgRef.current || !rawGraphData.nodes.length) return;
-
-    if (layoutMode === 'radial') {
-      // Position high priority nodes at center, others radiating out
-      const centerNode = rawGraphData.nodes.find(n => n.is_bridge) || rawGraphData.nodes[0];
-      const sorted = [...rawGraphData.nodes].sort((a, b) => (b.priority_score || 0) - (a.priority_score || 0));
-      
-      sorted.forEach((n, index) => {
-        if (index === 0) {
-          n.fx = 0;
-          n.fy = 0;
-        } else {
-          const ring = Math.floor(Math.sqrt(index));
-          const ringCount = ring * 6;
-          const angle = (index % ringCount) * (2 * Math.PI / ringCount);
-          const radius = ring * 120;
-          n.fx = radius * Math.cos(angle);
-          n.fy = radius * Math.sin(angle);
-        }
-      });
-      fgRef.current.d3ReheatSimulation();
-    } else if (layoutMode === 'case_cluster') {
-      // Position Case nodes at cluster centers
-      const caseNodes = rawGraphData.nodes.filter(n => n.entity_type === 'CASE');
-      const nonCaseNodes = rawGraphData.nodes.filter(n => n.entity_type !== 'CASE');
-
-      caseNodes.forEach((cn, idx) => {
-        const angle = (idx / Math.max(1, caseNodes.length)) * 2 * Math.PI;
-        const radius = 250;
-        cn.fx = radius * Math.cos(angle);
-        cn.fy = radius * Math.sin(angle);
-      });
-
-      nonCaseNodes.forEach((n, idx) => {
-        n.fx = undefined;
-        n.fy = undefined;
-      });
-      fgRef.current.d3ReheatSimulation();
-    } else {
-      // Force mode: release fixed positions
-      rawGraphData.nodes.forEach(n => {
-        n.fx = undefined;
-        n.fy = undefined;
-      });
-      fgRef.current.d3ReheatSimulation();
-    }
-  }, [layoutMode, rawGraphData]);
-
-  // Execute Zoom to Search Target
-  const handleSearchFocus = (nodeId) => {
-    const node = filteredData.nodes.find(n => n.id === nodeId);
-    if (node && fgRef.current) {
-      fgRef.current.centerAt(node.x, node.y, 800);
-      fgRef.current.zoom(3.5, 800);
-      onNodeClick(node);
-    }
-  };
-
+  // Click Handler
   const handleNodeClick = useCallback((node) => {
-    onNodeClick(node);
+    setSelectedNodeId(node.id);
+    if (onNodeClick) onNodeClick(node);
     if (fgRef.current) {
       fgRef.current.centerAt(node.x, node.y, 500);
-      fgRef.current.zoom(3, 500);
     }
   }, [onNodeClick]);
 
   const handleLinkClick = useCallback((link) => {
-    onEdgeClick(link);
+    if (onEdgeClick) onEdgeClick(link);
   }, [onEdgeClick]);
 
-  // High quality custom canvas node drawing
+  // Node Canvas Rendering with LOD (Level of Detail) & Dimming
   const nodeCanvasObject = useCallback((node, ctx, globalScale) => {
     const size = node.baseSize || 7;
     const isHovered = hoveredNode === node.id;
-    const isConnected = connectedNodeIds ? connectedNodeIds.has(node.id) : true;
-    const isSearchMatch = searchQuery && node.value?.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    // Dimming effect if hovering over another node
-    const alpha = isConnected || isHovered ? 1.0 : 0.15;
+    const isSelected = selectedNodeId === node.id;
+    const isConnectedToFocused = connectedNodeIds ? connectedNodeIds.has(node.id) : true;
+    const isSearchMatch = searchMatchNodeIds ? searchMatchNodeIds.has(node.id) : false;
+    const isTypeMatch = typeMatchNodeIds ? typeMatchNodeIds.has(node.id) : true;
+
+    // Determine Opacity (Dimming fix for Bug #2)
+    let alpha = 1.0;
+    if (typeMatchNodeIds && !isTypeMatch && !isHovered && !isSelected) {
+      alpha = 0.15; // Dim non-matching nodes to 15% opacity while keeping them in graph!
+    } else if (connectedNodeIds && !isConnectedToFocused && !isSearchMatch && !isSelected) {
+      alpha = 0.20;
+    }
     ctx.globalAlpha = alpha;
 
     const x = node.x;
     const y = node.y;
 
-    // 1. Draw Outer Aura / Reticle for High Risk or Bridge Nodes
-    if (node.is_bridge) {
+    if (x === undefined || y === undefined) return;
+
+    // 1. Draw Reticle / Ring for Bridge or Search Match
+    if (node.is_bridge && isTypeMatch) {
       ctx.save();
       ctx.beginPath();
-      ctx.arc(x, y, size + 6, 0, 2 * Math.PI);
-      ctx.fillStyle = 'rgba(255, 107, 53, 0.25)';
+      ctx.arc(x, y, size + 5, 0, 2 * Math.PI);
+      ctx.fillStyle = 'rgba(255, 107, 53, 0.2)';
       ctx.fill();
       ctx.strokeStyle = '#ff6b35';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([3, 3]);
       ctx.stroke();
       ctx.restore();
-    } else if (node.priority_score && node.priority_score > 0.4) {
+    } else if (node.entity_type === 'PERSON' && node.priority_score !== undefined && node.priority_score > 40) {
+      // STRICT FIX: Only PERSON nodes get high-priority red aura
       ctx.save();
       ctx.beginPath();
-      ctx.arc(x, y, size + 5, 0, 2 * Math.PI);
+      ctx.arc(x, y, size + 4, 0, 2 * Math.PI);
       ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(239, 68, 68, 0.8)';
@@ -239,7 +195,7 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
     if (isSearchMatch) {
       ctx.save();
       ctx.beginPath();
-      ctx.arc(x, y, size + 8, 0, 2 * Math.PI);
+      ctx.arc(x, y, size + 7, 0, 2 * Math.PI);
       ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
       ctx.fill();
       ctx.strokeStyle = '#facc15';
@@ -248,84 +204,59 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
       ctx.restore();
     }
 
-    // 2. Draw Node Geometric Shape
+    // 2. Draw Node Circle Dot
     ctx.save();
     ctx.beginPath();
-
-    if (node.shape === 'hexagon') {
-      for (let i = 0; i < 6; i++) {
-        const angle = (i * Math.PI) / 3;
-        const hx = x + size * Math.cos(angle);
-        const hy = y + size * Math.sin(angle);
-        if (i === 0) ctx.moveTo(hx, hy);
-        else ctx.lineTo(hx, hy);
-      }
-      ctx.closePath();
-    } else if (node.shape === 'folder') {
-      ctx.rect(x - size, y - size * 0.7, size * 2, size * 1.4);
-    } else if (node.shape === 'shield') {
-      ctx.moveTo(x, y - size);
-      ctx.lineTo(x + size, y - size * 0.4);
-      ctx.lineTo(x + size, y + size * 0.4);
-      ctx.lineTo(x, y + size);
-      ctx.lineTo(x - size, y + size * 0.4);
-      ctx.lineTo(x - size, y - size * 0.4);
-      ctx.closePath();
-    } else if (node.shape === 'diamond') {
-      ctx.moveTo(x, y - size * 1.2);
-      ctx.lineTo(x + size * 1.2, y);
-      ctx.lineTo(x, y + size * 1.2);
-      ctx.lineTo(x - size * 1.2, y);
-      ctx.closePath();
-    } else if (node.shape === 'card') {
-      ctx.rect(x - size * 1.1, y - size * 0.7, size * 2.2, size * 1.4);
-    } else {
-      ctx.arc(x, y, size, 0, 2 * Math.PI);
-    }
-
+    ctx.arc(x, y, isHovered || isSelected ? size + 2 : size, 0, 2 * Math.PI);
     ctx.fillStyle = node.color;
     ctx.fill();
-
-    ctx.strokeStyle = isHovered || isSearchMatch ? '#ffffff' : 'rgba(255, 255, 255, 0.4)';
-    ctx.lineWidth = isHovered ? 2.5 : 1;
+    ctx.strokeStyle = isHovered || isSelected || isSearchMatch ? '#ffffff' : 'rgba(255, 255, 255, 0.5)';
+    ctx.lineWidth = isHovered || isSelected ? 2.5 : 1;
     ctx.stroke();
     ctx.restore();
 
-    // 3. Draw Type Icon Graphics on Node Canvas
-    ctx.save();
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const iconFontSize = Math.max(size * 0.9, 4);
-    ctx.font = `bold ${iconFontSize}px sans-serif`;
+    // 3. Level of Detail (LOD) Label Decision (Fix for Readability Redesign #4)
+    // - Default view: ONLY dots (no text labels!)
+    // - On hover/click/select/search or zoom past threshold (globalScale >= 2.2): show labels!
+    const isNeighborOfSelected = connectedNodeIds ? connectedNodeIds.has(node.id) : false;
+    const shouldShowLabel = isHovered || isSelected || isNeighborOfSelected || isSearchMatch || (globalScale >= 2.2);
 
-    let symbol = '•';
-    if (node.entity_type === 'PERSON') symbol = '👤';
-    else if (node.entity_type === 'PHONE') symbol = '📱';
-    else if (node.entity_type === 'VEHICLE') symbol = '🚘';
-    else if (node.entity_type === 'LOCATION') symbol = '📍';
-    else if (node.entity_type === 'CASE') symbol = '📁';
-    else if (node.entity_type === 'ACCOUNT') symbol = '💳';
+    if (shouldShowLabel) {
+      // Draw Icon inside node if zoomed in or focused
+      if (globalScale > 1.2 || isHovered || isSelected) {
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const iconFontSize = Math.max(size * 0.9, 4);
+        ctx.font = `bold ${iconFontSize}px sans-serif`;
 
-    ctx.fillText(symbol, x, y);
-    ctx.restore();
+        let symbol = '•';
+        if (node.entity_type === 'PERSON') symbol = '👤';
+        else if (node.entity_type === 'PHONE') symbol = '📱';
+        else if (node.entity_type === 'VEHICLE') symbol = '🚘';
+        else if (node.entity_type === 'LOCATION') symbol = '📍';
+        else if (node.entity_type === 'CASE') symbol = '📁';
+        else if (node.entity_type === 'ACCOUNT') symbol = '💳';
 
-    // 4. Pill Label (Render when scale > 1.1 or hovered / bridge)
-    if (globalScale > 1.1 || isHovered || node.is_bridge || isSearchMatch) {
+        ctx.fillText(symbol, x, y);
+        ctx.restore();
+      }
+
+      // Draw Pill Label
       const label = node.value || '';
       const truncLabel = label.length > 22 ? label.slice(0, 20) + '…' : label;
       const fontSize = Math.max(11 / globalScale, 3);
       
       ctx.save();
-      ctx.font = `${isHovered ? 'bold' : 'normal'} ${fontSize}px Inter, system-ui, sans-serif`;
+      ctx.font = `${isHovered || isSelected ? 'bold' : 'normal'} ${fontSize}px Inter, system-ui, sans-serif`;
       const textWidth = ctx.measureText(truncLabel).width;
       const paddingX = 6 / globalScale;
       const paddingY = 3 / globalScale;
       const labelY = y + size + fontSize + 2;
 
-      // Label background pill
       ctx.beginPath();
-      ctx.fillStyle = isHovered ? 'rgba(15, 23, 42, 0.95)' : 'rgba(15, 23, 42, 0.85)';
+      ctx.fillStyle = isHovered || isSelected ? 'rgba(15, 23, 42, 0.95)' : 'rgba(15, 23, 42, 0.85)';
       ctx.rect(
         x - textWidth / 2 - paddingX,
         labelY - fontSize / 2 - paddingY,
@@ -333,21 +264,20 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
         fontSize + paddingY * 2
       );
       ctx.fill();
-      ctx.strokeStyle = isHovered ? node.color : 'rgba(99, 102, 241, 0.3)';
+      ctx.strokeStyle = isHovered || isSelected ? node.color : 'rgba(99, 102, 241, 0.3)';
       ctx.lineWidth = 0.5;
       ctx.stroke();
 
-      // Label Text
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = isHovered ? '#ffffff' : '#e2e8f0';
+      ctx.fillStyle = isHovered || isSelected ? '#ffffff' : '#e2e8f0';
       ctx.fillText(truncLabel, x, labelY);
 
-      // Priority Badge pill if Person
-      if (node.entity_type === 'PERSON' && node.priority_score !== undefined) {
-        const scoreText = `★ ${(node.priority_score * 100).toFixed(0)}%`;
+      // STRICT BUG 1 FIX: Score ONLY rendered for PERSON entity type
+      if (node.entity_type === 'PERSON' && node.priority_score !== undefined && node.priority_score !== null) {
+        const scoreText = `Score: ${node.priority_score}`;
         const scoreY = labelY + fontSize + paddingY * 2 + 2;
-        const scoreColor = node.priority_score > 0.5 ? '#ef4444' : node.priority_score > 0.25 ? '#f59e0b' : '#10b981';
+        const scoreColor = node.priority_score > 50 ? '#ef4444' : node.priority_score > 25 ? '#f59e0b' : '#10b981';
         
         ctx.fillStyle = scoreColor;
         ctx.font = `bold ${fontSize * 0.85}px sans-serif`;
@@ -358,49 +288,75 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
     }
 
     ctx.globalAlpha = 1.0;
-  }, [hoveredNode, connectedNodeIds, searchQuery]);
+  }, [hoveredNode, selectedNodeId, connectedNodeIds, searchMatchNodeIds, typeMatchNodeIds]);
 
-  // Custom Edge Canvas Object
+  // Edge Canvas Rendering (Fix for Bug #3 - Visibly Rendered Edges)
   const linkCanvasObject = useCallback((link, ctx, globalScale) => {
-    const isConnected = connectedLinkIds ? connectedLinkIds.has(rawGraphData.links.indexOf(link)) : true;
-    const weight = link.weight || 1;
+    const sx = typeof link.source === 'object' ? link.source.x : null;
+    const sy = typeof link.source === 'object' ? link.source.y : null;
+    const tx = typeof link.target === 'object' ? link.target.x : null;
+    const ty = typeof link.target === 'object' ? link.target.y : null;
+
+    if (sx == null || sy == null || tx == null || ty == null) return;
+
+    const sourceId = typeof link.source === 'object' ? link.source.id : link.source;
+    const targetId = typeof link.target === 'object' ? link.target.id : link.target;
+
+    const isConnectedToFocus = activeFocusNode ? (sourceId === activeFocusNode || targetId === activeFocusNode) : false;
+    const isSourceMatch = typeMatchNodeIds ? typeMatchNodeIds.has(sourceId) : true;
+    const isTargetMatch = typeMatchNodeIds ? typeMatchNodeIds.has(targetId) : true;
+
+    // Edge Opacity: If filtering by type, edges touching matching nodes stay bright (0.85), others dim (0.08)
+    let edgeAlpha = 0.65;
+    if (typeMatchNodeIds) {
+      edgeAlpha = (isSourceMatch || isTargetMatch) ? 0.85 : 0.08;
+    } else if (activeFocusNode) {
+      edgeAlpha = isConnectedToFocus ? 1.0 : 0.12;
+    }
 
     ctx.save();
-    ctx.globalAlpha = isConnected ? 1.0 : 0.1;
+    ctx.globalAlpha = edgeAlpha;
 
     ctx.beginPath();
-    ctx.moveTo(link.source.x, link.source.y);
-    ctx.lineTo(link.target.x, link.target.y);
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(tx, ty);
     
-    ctx.strokeStyle = isConnected && hoveredNode ? '#818cf8' : link.color;
-    ctx.lineWidth = Math.min(0.8 + weight * 0.4, 4);
+    // Vibrant Contrast Stroke Colors
+    ctx.strokeStyle = isConnectedToFocus ? '#818cf8'
+                    : link.is_cross_agency ? '#f59e0b'
+                    : link.relationship_type === 'MONEY_TRANSFER' ? '#f59e0b'
+                    : link.relationship_type === 'CALL_MADE' ? '#06b6d4'
+                    : '#94a3b8'; // Crisp slate gray for contrast against dark bg!
 
-    if (link.relationship_type === 'MONEY_TRANSFER') {
+    ctx.lineWidth = isConnectedToFocus ? 2.5 : link.is_cross_agency ? 2.2 : 1.5;
+
+    if (link.is_cross_agency) {
+      ctx.setLineDash([6, 4]);
+    } else if (link.relationship_type === 'MONEY_TRANSFER') {
       ctx.setLineDash([4, 4]);
     }
 
     ctx.stroke();
 
-    // Render Edge Label when zoomed in
-    if (globalScale > 1.8 || (hoveredNode && isConnected)) {
-      const relText = link.relationship_type || '';
+    // Render Edge Label when zoomed in or active
+    if (link.is_cross_agency || globalScale > 1.8 || isConnectedToFocus) {
+      const relText = link.cross_agency_label || link.relationship_type || '';
       if (relText) {
-        const midX = (link.source.x + link.target.x) / 2;
-        const midY = (link.source.y + link.target.y) / 2;
+        const midX = (sx + tx) / 2;
+        const midY = (sy + ty) / 2;
         const fontSize = Math.max(9 / globalScale, 2.5);
 
-        ctx.font = `${fontSize}px Inter, sans-serif`;
+        ctx.font = `${link.is_cross_agency ? 'bold' : 'normal'} ${fontSize}px Inter, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
+        ctx.fillStyle = link.is_cross_agency ? '#f59e0b' : '#cbd5e1';
         ctx.fillText(relText, midX, midY);
       }
     }
 
     ctx.restore();
-  }, [hoveredNode, connectedLinkIds, rawGraphData.links]);
+  }, [activeFocusNode, typeMatchNodeIds]);
 
-  // Export Snapshot PNG
   const exportSnapshot = () => {
     if (fgRef.current) {
       const canvas = document.querySelector('canvas');
@@ -419,11 +375,15 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
       <div className="flex-1 flex items-center justify-center bg-aiio-900">
         <div className="text-center">
           <Loader2 className="w-10 h-10 text-indigo-400 animate-spin mx-auto mb-3" />
-          <p className="text-aiio-300 text-sm font-medium">Constructing Investigation Knowledge Graph...</p>
+          <p className="text-aiio-300 text-sm font-medium">
+            {selectedCase ? `Loading scoped network graph for ${selectedCase.fir_number}...` : 'Constructing Investigation Knowledge Graph...'}
+          </p>
         </div>
       </div>
     );
   }
+
+  const hoveredNodeObj = rawGraphData.nodes.find(n => n.id === hoveredNode);
 
   return (
     <div className="relative w-full h-full bg-[#0a0e1a] overflow-hidden flex flex-col">
@@ -432,6 +392,14 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
         
         {/* Left Side: Search & Entity Filters */}
         <div className="flex items-center gap-2 pointer-events-auto flex-wrap">
+          {caseInfo && (
+            <div className="glass-card px-3 py-1.5 flex items-center gap-2 border-indigo-500/40 text-xs">
+              <Building2 className="w-4 h-4 text-indigo-400" />
+              <span className="font-bold text-white">Scoped Case: {caseInfo.fir_number}</span>
+              <span className="text-aiio-400">({caseInfo.station})</span>
+            </div>
+          )}
+
           {/* Search Box */}
           <div className="relative">
             <Search className="w-4 h-4 text-aiio-400 absolute left-3 top-2.5" />
@@ -452,7 +420,7 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
             )}
           </div>
 
-          {/* Entity Type Filter Badges */}
+          {/* Entity Type Filter Badges (Dimming Mode) */}
           <div className="glass-card px-2 py-1 flex items-center gap-1">
             <button
               onClick={() => setSelectedTypeFilter('ALL')}
@@ -512,36 +480,6 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
 
         {/* Right Side: Layout & Control Actions */}
         <div className="flex items-center gap-2 pointer-events-auto">
-          {/* Layout Mode Selector */}
-          <div className="glass-card px-2 py-1 flex items-center gap-1">
-            <span className="text-[10px] text-aiio-400 uppercase font-semibold px-2">Layout:</span>
-            <button
-              onClick={() => setLayoutMode('force')}
-              className={`px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
-                layoutMode === 'force' ? 'bg-indigo-500/30 text-indigo-300 border border-indigo-500/40' : 'text-aiio-400 hover:text-white'
-              }`}
-            >
-              Organic
-            </button>
-            <button
-              onClick={() => setLayoutMode('radial')}
-              className={`px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
-                layoutMode === 'radial' ? 'bg-indigo-500/30 text-indigo-300 border border-indigo-500/40' : 'text-aiio-400 hover:text-white'
-              }`}
-            >
-              Target Radial
-            </button>
-            <button
-              onClick={() => setLayoutMode('case_cluster')}
-              className={`px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
-                layoutMode === 'case_cluster' ? 'bg-indigo-500/30 text-indigo-300 border border-indigo-500/40' : 'text-aiio-400 hover:text-white'
-              }`}
-            >
-              Case Grid
-            </button>
-          </div>
-
-          {/* Action Buttons */}
           <button
             onClick={() => {
               if (fgRef.current) {
@@ -570,7 +508,7 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
       <div className="w-full h-full flex-1">
         <ForceGraph2D
           ref={fgRef}
-          graphData={filteredData}
+          graphData={rawGraphData}
           nodeCanvasObject={nodeCanvasObject}
           linkCanvasObjectMode={() => 'replace'}
           linkCanvasObject={linkCanvasObject}
@@ -578,16 +516,29 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
           onLinkClick={handleLinkClick}
           onNodeHover={(node) => setHoveredNode(node?.id || null)}
           backgroundColor="#0a0e1a"
-          nodeRelSize={7}
-          linkDirectionalParticles={2}
+          nodeRelSize={6}
+          linkDirectionalParticles={1}
           linkDirectionalParticleWidth={2}
-          linkDirectionalParticleSpeed={0.006}
-          d3AlphaDecay={0.015}
-          d3VelocityDecay={0.25}
-          warmupTicks={80}
-          cooldownTicks={200}
+          linkDirectionalParticleSpeed={0.005}
+          d3AlphaDecay={0.02}
+          d3VelocityDecay={0.3}
+          warmupTicks={60}
+          cooldownTicks={150}
         />
       </div>
+
+      {/* Hover Node Inline Breakdown Tooltip - STRICT PERSON FIX */}
+      {hoveredNodeObj && hoveredNodeObj.entity_type === 'PERSON' && hoveredNodeObj.priority_breakdown && (
+        <div className="absolute top-20 right-4 z-40 glass-card p-3 max-w-xs text-xs space-y-1 border-amber-500/40 shadow-xl pointer-events-auto">
+          <div className="flex items-center justify-between font-bold text-amber-400">
+            <span>Score Breakdown: {hoveredNodeObj.value}</span>
+            <span className="font-mono text-sm">{hoveredNodeObj.priority_score} / 100</span>
+          </div>
+          <p className="text-[11px] text-aiio-300 font-mono">
+            {hoveredNodeObj.priority_breakdown.join(' • ')}
+          </p>
+        </div>
+      )}
 
       {/* Floating Bottom Left Legend */}
       <div className="absolute bottom-4 left-4 z-40 glass-card p-3 max-w-sm pointer-events-auto">
@@ -596,7 +547,7 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
             <Layers className="w-3 h-3 text-indigo-400" /> Case Legend
           </span>
           <span className="text-[10px] text-aiio-500">
-            {filteredData.nodes.length} entities · {filteredData.links.length} relationships
+            {rawGraphData.nodes.length} entities · {rawGraphData.links.length} relationships
           </span>
         </div>
         
@@ -647,19 +598,13 @@ export default function GraphView({ onNodeClick, onEdgeClick }) {
       </div>
 
       {/* Search match notification */}
-      {searchQuery && (
+      {searchQuery && searchMatchNodeIds && (
         <div className="absolute bottom-16 left-4 z-40 glass-card px-3 py-1.5 text-xs text-amber-300 border-amber-500/30 flex items-center gap-2">
-          <span>Found {filteredData.nodes.length} matching entities</span>
-          {filteredData.nodes.length > 0 && (
-            <button 
-              onClick={() => handleSearchFocus(filteredData.nodes[0].id)}
-              className="text-[10px] underline font-bold hover:text-white"
-            >
-              Focus First
-            </button>
-          )}
+          <span>Found {searchMatchNodeIds.size} matching entities</span>
         </div>
       )}
     </div>
   );
 }
+
+

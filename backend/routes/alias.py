@@ -42,20 +42,48 @@ def get_all():
 
 @alias_bp.route('/<int:match_id>/confirm', methods=['POST'])
 def confirm_match(match_id):
+    data = request.get_json() or {}
+    performed_by = data.get('performed_by', 'Officer')
+
     m = AliasMatch.query.get_or_404(match_id)
     m.status = 'CONFIRMED'
     m.reviewed_at = datetime.utcnow()
+    
+    log = AliasReviewLog(alias_match_id=m.id, action='CONFIRMED', performed_by=performed_by)
+    db.session.add(log)
     db.session.commit()
     return jsonify({'message': 'Alias confirmed', 'match': m.to_dict()})
 
 
 @alias_bp.route('/<int:match_id>/reject', methods=['POST'])
 def reject_match(match_id):
+    data = request.get_json() or {}
+    performed_by = data.get('performed_by', 'Officer')
+
     m = AliasMatch.query.get_or_404(match_id)
     m.status = 'REJECTED'
     m.reviewed_at = datetime.utcnow()
+
+    log = AliasReviewLog(alias_match_id=m.id, action='REJECTED', performed_by=performed_by)
+    db.session.add(log)
     db.session.commit()
     return jsonify({'message': 'Alias rejected', 'match': m.to_dict()})
+
+
+@alias_bp.route('/<int:match_id>/reverse', methods=['POST'])
+def reverse_match(match_id):
+    data = request.get_json() or {}
+    performed_by = data.get('performed_by', 'Officer')
+
+    m = AliasMatch.query.get_or_404(match_id)
+    m.status = 'PENDING'
+    m.reviewed_at = datetime.utcnow()
+
+    log = AliasReviewLog(alias_match_id=m.id, action='REVERSED', performed_by=performed_by)
+    db.session.add(log)
+    db.session.commit()
+    return jsonify({'message': 'Alias decision reversed back to pending', 'match': m.to_dict()})
+
 
 
 @alias_bp.route('/evaluate', methods=['POST'])
