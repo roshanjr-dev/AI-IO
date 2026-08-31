@@ -198,22 +198,44 @@ def _build_fir_relationships():
     """
     Build relationships between PERSON entities and their associated identifiers
     (PHONE, VEHICLE, ACCOUNT, CASE) found within the same FIR source record.
-    Also create MET relationships between persons in the same FIR.
+    Also create MET relationships between persons in the same FIR,
+    and tag COMPLAINANT, VICTIM, and SUSPECT roles connecting to cases.
     """
     fir_records = SourceRecord.query.filter_by(source_type='FIR').all()
+    
+    complainants_map = {
+        'fir_case_001.txt': ['Suresh Malhotra'],
+        'fir_case_002.txt': ['Deputy Director K.R. Menon', 'K.R. Menon', 'Intelligence Bureau'],
+        'fir_case_003.txt': ['Manager, Axis Bank', 'Branch Manager, Axis Bank'],
+    }
+
+    suspects_map = {
+        'fir_case_001.txt': ['Vikram Sharma', 'Priya Deshmukh', 'Deepak Joshi'],
+        'fir_case_002.txt': ['Vikramaditya Sharma', 'Farhan Qureshi', 'Anand Verma', 'Meena Kumari'],
+        'fir_case_003.txt': ['Rajesh Kumar', 'Sunil Yadav', 'Harpreet Singh'],
+    }
     
     for sr in fir_records:
         entities = Entity.query.filter_by(source_record_id=sr.id).all()
         persons = [e for e in entities if e.entity_type == 'PERSON']
         others = [e for e in entities if e.entity_type != 'PERSON']
         
-        # Person -> identifier relationships
+        # Person -> identifier & case role relationships
         for p in persons:
             for o in others:
                 rel_type = {
                     'PHONE': 'USED', 'VEHICLE': 'USED', 'ACCOUNT': 'USED',
                     'LOCATION': 'VISITED', 'CASE': 'MENTIONED_IN',
                 }.get(o.entity_type, 'MET')
+
+                if o.entity_type == 'CASE':
+                    c_list = complainants_map.get(sr.source_file, [])
+                    s_list = suspects_map.get(sr.source_file, [])
+                    
+                    if any(c.lower() in p.value.lower() for c in c_list):
+                        rel_type = 'COMPLAINANT'
+                    elif any(s.lower() in p.value.lower() for s in s_list):
+                        rel_type = 'SUSPECT'
                 
                 db.session.add(Relationship(
                     entity_a_id=p.id, entity_b_id=o.id,

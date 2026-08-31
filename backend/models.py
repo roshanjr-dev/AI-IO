@@ -147,6 +147,14 @@ class Entity(db.Model):
     case_id = db.Column(db.Integer, db.ForeignKey('cases.id'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
+    def __init__(self, entity_type=None, value=None, confidence=None, source_record_id=None, case_id=None, **kwargs):
+        super().__init__(**kwargs)
+        if entity_type is not None: self.entity_type = entity_type
+        if value is not None: self.value = value
+        if confidence is not None: self.confidence = confidence
+        if source_record_id is not None: self.source_record_id = source_record_id
+        if case_id is not None: self.case_id = case_id
+
     def to_dict(self):
         agency_name = None
         station = None
@@ -189,6 +197,14 @@ class Relationship(db.Model):
     entity_a = db.relationship('Entity', foreign_keys=[entity_a_id], backref='relationships_as_a')
     entity_b = db.relationship('Entity', foreign_keys=[entity_b_id], backref='relationships_as_b')
 
+    def __init__(self, entity_a_id=None, entity_b_id=None, relationship_type=None, relationship_date=None, source_record_id=None, **kwargs):
+        super().__init__(**kwargs)
+        if entity_a_id is not None: self.entity_a_id = entity_a_id
+        if entity_b_id is not None: self.entity_b_id = entity_b_id
+        if relationship_type is not None: self.relationship_type = relationship_type
+        if relationship_date is not None: self.relationship_date = relationship_date
+        if source_record_id is not None: self.source_record_id = source_record_id
+
     def to_dict(self):
         return {
             'id': self.id,
@@ -217,6 +233,15 @@ class AliasMatch(db.Model):
     entity_b = db.relationship('Entity', foreign_keys=[entity_b_id], backref='alias_matches_as_b')
     review_logs = db.relationship('AliasReviewLog', backref='alias_match', lazy='dynamic', cascade='all, delete-orphan')
 
+    def __init__(self, entity_a_id=None, entity_b_id=None, similarity_score=None, shared_identifier=None, status='PENDING', reviewed_at=None, **kwargs):
+        super().__init__(**kwargs)
+        if entity_a_id is not None: self.entity_a_id = entity_a_id
+        if entity_b_id is not None: self.entity_b_id = entity_b_id
+        if similarity_score is not None: self.similarity_score = similarity_score
+        if shared_identifier is not None: self.shared_identifier = shared_identifier
+        if status is not None: self.status = status
+        if reviewed_at is not None: self.reviewed_at = reviewed_at
+
     def to_dict(self):
         return {
             'id': self.id,
@@ -239,6 +264,13 @@ class AliasReviewLog(db.Model):
     action = db.Column(db.String(20), nullable=False)  # CONFIRMED | REJECTED | REVERSED
     performed_by = db.Column(db.String(255), nullable=False, default='Officer')
     performed_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def __init__(self, alias_match_id=None, action=None, performed_by='Officer', performed_at=None, **kwargs):
+        super().__init__(**kwargs)
+        if alias_match_id is not None: self.alias_match_id = alias_match_id
+        if action is not None: self.action = action
+        if performed_by is not None: self.performed_by = performed_by
+        if performed_at is not None: self.performed_at = performed_at
 
     def to_dict(self):
         return {
